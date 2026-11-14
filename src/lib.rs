@@ -2638,6 +2638,108 @@ pub unsafe extern "C" fn wgpuDeviceCreateTextureFromMetal(
     }))
 }
 
+/// The Vulkan objects behind a device on the Vulkan backend: what an OpenXR session's
+/// XrGraphicsBindingVulkanKHR names.
+#[repr(C)]
+pub struct WGPUVulkanHandles {
+    pub instance: *mut std::ffi::c_void,
+    pub physical_device: *mut std::ffi::c_void,
+    pub device: *mut std::ffi::c_void,
+    pub queue: *mut std::ffi::c_void,
+    pub queue_family_index: u32,
+    pub queue_index: u32,
+}
+
+#[cfg(any(all(unix, not(target_vendor = "apple")), windows))]
+#[no_mangle]
+pub unsafe extern "C" fn wgpuDeviceGetVulkanHandles(
+    device: native::WGPUDevice,
+    handles: Option<&mut WGPUVulkanHandles>,
+) -> bool {
+    use ash::vk::Handle;
+    let (device_id, context) = {
+        let device = device.as_ref().expect("invalid device");
+        (device.id, &device.context)
+    };
+    let handles = handles.expect("invalid return pointer \"handles\"");
+    let Some(hal_device) = context.device_as_hal::<hal::api::Vulkan>(device_id) else {
+        return false;
+    };
+    handles.instance = hal_device.shared_instance().raw_instance().handle().as_raw() as usize as *mut _;
+    handles.physical_device = hal_device.raw_physical_device().as_raw() as usize as *mut _;
+    handles.device = hal_device.raw_device().handle().as_raw() as usize as *mut _;
+    handles.queue = hal_device.raw_queue().as_raw() as usize as *mut _;
+    handles.queue_family_index = hal_device.queue_family_index();
+    handles.queue_index = hal_device.queue_index();
+    true
+}
+
+/// Wraps a VkImage made outside wgpu (an OpenXR swapchain image) as a texture. The image
+/// stays the caller's: wgpu neither frees it nor its memory.
+#[cfg(any(all(unix, not(target_vendor = "apple")), windows))]
+#[no_mangle]
+pub unsafe extern "C" fn wgpuDeviceCreateTextureFromVulkan(
+    device: native::WGPUDevice,
+    vk_image: u64,
+    descriptor: Option<&native::WGPUTextureDescriptor>,
+) -> native::WGPUTexture {
+    use ash::vk::Handle;
+    let (device_id, context, error_sink) = {
+        let device = device.as_ref().expect("invalid device");
+        (device.id, &device.context, &device.error_sink)
+    };
+    let descriptor = descriptor.expect("invalid descriptor");
+    let size = conv::map_extent3d(&descriptor.size);
+    let format = conv::map_texture_format(descriptor.format).expect("invalid texture format for texture descriptor");
+    let usage = from_u64_bits(descriptor.usage).expect("invalid texture usage for texture descriptor");
+    let desc = wgt::TextureDescriptor {
+        label: string_view_into_label(descriptor.label),
+        size,
+        mip_level_count: descriptor.mipLevelCount,
+        sample_count: descriptor.sampleCount,
+        dimension: wgt::TextureDimension::D2,
+        format,
+        usage,
+        view_formats: vec![],
+    };
+    let hal_texture = {
+        let Some(hal_device) = context.device_as_hal::<hal::api::Vulkan>(device_id) else {
+            return std::ptr::null();
+        };
+        let hal_desc = hal::TextureDescriptor {
+            label: None,
+            size,
+            mip_level_count: descriptor.mipLevelCount,
+            sample_count: descriptor.sampleCount,
+            dimension: wgt::TextureDimension::D2,
+            format,
+            usage: wgt::TextureUses::COLOR_TARGET | wgt::TextureUses::DEPTH_STENCIL_WRITE | wgt::TextureUses::RESOURCE | wgt::TextureUses::COPY_SRC | wgt::TextureUses::COPY_DST,
+            memory_flags: hal::MemoryFlags::empty(),
+            view_formats: vec![],
+        };
+        hal_device.texture_from_raw(ash::vk::Image::from_raw(vk_image), &hal_desc, None, hal::vulkan::TextureMemory::External)
+    };
+    let (texture_id, error) = context.create_texture_from_hal(Box::new(hal_texture), device_id, &desc, None);
+    if let Some(cause) = error {
+        handle_error(error_sink, cause, desc.label, "wgpuDeviceCreateTextureFromVulkan");
+    }
+    Arc::into_raw(Arc::new(WGPUTextureImpl {
+        context: context.clone(),
+        id: texture_id,
+        error_sink: error_sink.clone(),
+        surface_id: None,
+        has_surface_presented: Arc::default(),
+        data: TextureData {
+            usage: descriptor.usage,
+            dimension: descriptor.dimension,
+            size: descriptor.size,
+            format: descriptor.format,
+            mip_level_count: descriptor.mipLevelCount,
+            sample_count: descriptor.sampleCount,
+        },
+    }))
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn wgpuDeviceDestroy(device: native::WGPUDevice) {
     let (device_id, context) = {

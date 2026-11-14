@@ -1489,6 +1489,20 @@ extern "C"
     WGPUBool wgpuDevicePoll(WGPUDevice device, WGPUBool wait, WGPU_NULLABLE WGPUSubmissionIndex const *submissionIndex);
     // Apple: wraps a Metal texture made outside wgpu (an id<MTLTexture>) as a texture of descriptor.
     WGPUTexture wgpuDeviceCreateTextureFromMetal(WGPUDevice device, void *metalTexture, WGPUTextureDescriptor const *descriptor);
+
+typedef struct WGPUVulkanHandles {
+    void *instance;
+    void *physicalDevice;
+    void *device;
+    void *queue;
+    uint32_t queueFamilyIndex;
+    uint32_t queueIndex;
+} WGPUVulkanHandles;
+
+// Vulkan backend only (Android, Linux, Windows): the device's Vulkan objects, false on another backend.
+WGPUBool wgpuDeviceGetVulkanHandles(WGPUDevice device, WGPUVulkanHandles *handles);
+// Wraps a VkImage made outside wgpu (an OpenXR swapchain image); the image stays the caller's.
+WGPUTexture wgpuDeviceCreateTextureFromVulkan(WGPUDevice device, uint64_t vkImage, WGPUTextureDescriptor const *descriptor);
     WGPUShaderModule wgpuDeviceCreateShaderModuleSpirV(WGPUDevice device, WGPUShaderModuleDescriptorSpirV const *descriptor);
 
     void wgpuSetLogCallback(WGPULogCallback callback, void *userdata);

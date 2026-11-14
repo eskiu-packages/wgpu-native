@@ -107,6 +107,7 @@ workspace = true
 
 [target.'cfg(all(unix, not(target_os = "ios"), not(target_os = "macos")))'.dependencies]
 hal = { workspace = true, features = ["renderdoc"] }
+ash = "0.38"
 
 [target.'cfg(target_vendor = "apple")'.dependencies]
 objc2 = "0.6"
@@ -114,6 +115,7 @@ objc2-metal = "0.3"
 
 [target.'cfg(windows)'.dependencies]
 hal = { workspace = true, features = ["dx12", "renderdoc"] }
+ash = "0.38"
 
 [dependencies.wgt]
 workspace = true
