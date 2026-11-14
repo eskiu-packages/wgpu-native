@@ -820,6 +820,57 @@ pub unsafe extern "C" fn wgpuAdapterInfoFreeMembers(adapter_info: native::WGPUAd
     utils::drop_string_view(adapter_info.description);
 }
 
+// Vulkan device extensions to enable besides wgpu's own (wgpuSetVulkanDeviceExtensions): what
+// an OpenXR runtime asks for (xrGetVulkanDeviceExtensionsKHR) when the app makes the device.
+static VULKAN_DEVICE_EXTENSIONS: Mutex<Vec<&'static std::ffi::CStr>> = Mutex::new(Vec::new());
+
+/// Sets the Vulkan device extensions the next devices are made with besides wgpu's own, on
+/// the Vulkan backend; an empty list (count 0) goes back to wgpu's alone.
+#[no_mangle]
+pub unsafe extern "C" fn wgpuSetVulkanDeviceExtensions(names: *const *const std::os::raw::c_char, count: usize) {
+    let mut list = VULKAN_DEVICE_EXTENSIONS.lock();
+    list.clear();
+    for i in 0..count {
+        let name = std::ffi::CStr::from_ptr(*names.add(i));
+        list.push(Box::leak(name.to_owned().into_boxed_c_str()));
+    }
+}
+
+fn request_device(
+    context: &Arc<Context>,
+    adapter_id: wgc::id::AdapterId,
+    desc: &wgt::DeviceDescriptor<wgc::Label>,
+) -> Result<(wgc::id::DeviceId, wgc::id::QueueId), wgc::instance::RequestDeviceError> {
+    #[cfg(any(all(unix, not(target_vendor = "apple")), windows))]
+    {
+        let extra: Vec<&'static std::ffi::CStr> = VULKAN_DEVICE_EXTENSIONS.lock().clone();
+        if !extra.is_empty() {
+            let opened = unsafe {
+                match context.adapter_as_hal::<hal::api::Vulkan>(adapter_id) {
+                    Some(adapter) => Some(adapter.open_with_callback(
+                        desc.required_features,
+                        &desc.required_limits,
+                        &desc.memory_hints,
+                        Some(Box::new(move |args: hal::vulkan::CreateDeviceCallbackArgs| {
+                            for e in extra {
+                                if !args.extensions.contains(&e) {
+                                    args.extensions.push(e);
+                                }
+                            }
+                        })),
+                    )),
+                    None => None,
+                }
+            };
+            if let Some(opened) = opened {
+                let open = opened.map_err(wgc::device::DeviceError::from_hal)?;
+                return unsafe { context.create_device_from_hal(adapter_id, open.into(), desc, None, None) };
+            }
+        }
+    }
+    context.adapter_request_device(adapter_id, desc, None, None)
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn wgpuAdapterRequestDevice(
     adapter: native::WGPUAdapter,
@@ -857,7 +908,7 @@ pub unsafe extern "C" fn wgpuAdapterRequestDevice(
         ),
     };
 
-    let result = context.adapter_request_device(adapter_id, &desc, None, None);
+    let result = request_device(context, adapter_id, &desc);
     match result {
         Ok((device_id, queue_id)) => {
             let device_impl = Arc::new_cyclic(|device| {
@@ -2702,6 +2753,25 @@ pub unsafe extern "C" fn wgpuDeviceCreateTextureFromVulkan(
         usage,
         view_formats: vec![],
     };
+    // the uses the image was made with (an OpenXR swapchain's: render attachment only), as
+    // wgpu-hal's: a view may not ask for more than the image has
+    let mut hal_uses = wgt::TextureUses::empty();
+    if usage.contains(wgt::TextureUsages::RENDER_ATTACHMENT) {
+        hal_uses |= if format.is_depth_stencil_format() {
+            wgt::TextureUses::DEPTH_STENCIL_READ | wgt::TextureUses::DEPTH_STENCIL_WRITE
+        } else {
+            wgt::TextureUses::COLOR_TARGET
+        };
+    }
+    if usage.contains(wgt::TextureUsages::TEXTURE_BINDING) {
+        hal_uses |= wgt::TextureUses::RESOURCE;
+    }
+    if usage.contains(wgt::TextureUsages::COPY_SRC) {
+        hal_uses |= wgt::TextureUses::COPY_SRC;
+    }
+    if usage.contains(wgt::TextureUsages::COPY_DST) {
+        hal_uses |= wgt::TextureUses::COPY_DST;
+    }
     let hal_texture = {
         let Some(hal_device) = context.device_as_hal::<hal::api::Vulkan>(device_id) else {
             return std::ptr::null();
@@ -2713,11 +2783,18 @@ pub unsafe extern "C" fn wgpuDeviceCreateTextureFromVulkan(
             sample_count: descriptor.sampleCount,
             dimension: wgt::TextureDimension::D2,
             format,
-            usage: wgt::TextureUses::COLOR_TARGET | wgt::TextureUses::DEPTH_STENCIL_WRITE | wgt::TextureUses::RESOURCE | wgt::TextureUses::COPY_SRC | wgt::TextureUses::COPY_DST,
+            usage: hal_uses,
             memory_flags: hal::MemoryFlags::empty(),
             view_formats: vec![],
         };
-        hal_device.texture_from_raw(ash::vk::Image::from_raw(vk_image), &hal_desc, None, hal::vulkan::TextureMemory::External)
+        // a drop callback (even an empty one) keeps wgpu-hal from destroying the image, which
+        // stays the caller's: the runtime hands the same swapchain images over again
+        hal_device.texture_from_raw(
+            ash::vk::Image::from_raw(vk_image),
+            &hal_desc,
+            Some(Box::new(|| {})),
+            hal::vulkan::TextureMemory::External,
+        )
     };
     let (texture_id, error) = context.create_texture_from_hal(Box::new(hal_texture), device_id, &desc, None);
     if let Some(cause) = error {

@@ -1499,6 +1499,9 @@ typedef struct WGPUVulkanHandles {
     uint32_t queueIndex;
 } WGPUVulkanHandles;
 
+// Vulkan device extensions the next devices are made with besides wgpu's own (an OpenXR
+// runtime's xrGetVulkanDeviceExtensionsKHR); count 0 clears the list.
+void wgpuSetVulkanDeviceExtensions(char const * const *names, size_t count);
 // Vulkan backend only (Android, Linux, Windows): the device's Vulkan objects, false on another backend.
 WGPUBool wgpuDeviceGetVulkanHandles(WGPUDevice device, WGPUVulkanHandles *handles);
 // Wraps a VkImage made outside wgpu (an OpenXR swapchain image); the image stays the caller's.

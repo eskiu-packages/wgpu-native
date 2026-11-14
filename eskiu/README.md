@@ -6,8 +6,12 @@ a headset's system hands over each frame:
 - `wgpuDeviceCreateTextureFromMetal` wraps a Metal texture made outside wgpu as a `WGPUTexture`
   (CompositorServices' drawables on visionOS).
 - `wgpuDeviceCreateTextureFromVulkan` does the same with a `VkImage` (an OpenXR swapchain image, on
-  Quest), and `wgpuDeviceGetVulkanHandles` gives the device's Vulkan instance, physical device,
-  device and queue, which an OpenXR session binds to.
+  Quest), and never destroys it (the runtime hands the same images over again);
+  `wgpuDeviceGetVulkanHandles` gives the device's Vulkan instance, physical device, device and
+  queue, which an OpenXR session binds to; `wgpuSetVulkanDeviceExtensions` adds device extensions
+  to the next devices (what `xrGetVulkanDeviceExtensionsKHR` asks for: Quest's runtime wants
+  `VK_ANDROID_external_memory_android_hardware_buffer`, `VK_EXT_queue_family_foreign` and
+  `VK_KHR_external_memory_fd` besides wgpu's).
 
 Both wrap through wgpu-core's `create_texture_from_hal`. `eskiu/build_android.sh` builds Android arm64.
  `eskiu/build_apple.sh` builds the static library for visionOS (device and
