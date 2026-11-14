@@ -1487,6 +1487,8 @@ extern "C"
 
     // Returns true if the queue is empty, or false if there are more queue submissions still in flight.
     WGPUBool wgpuDevicePoll(WGPUDevice device, WGPUBool wait, WGPU_NULLABLE WGPUSubmissionIndex const *submissionIndex);
+    // Apple: wraps a Metal texture made outside wgpu (an id<MTLTexture>) as a texture of descriptor.
+    WGPUTexture wgpuDeviceCreateTextureFromMetal(WGPUDevice device, void *metalTexture, WGPUTextureDescriptor const *descriptor);
     WGPUShaderModule wgpuDeviceCreateShaderModuleSpirV(WGPUDevice device, WGPUShaderModuleDescriptorSpirV const *descriptor);
 
     void wgpuSetLogCallback(WGPULogCallback callback, void *userdata);

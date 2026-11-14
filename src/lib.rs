@@ -2575,6 +2575,69 @@ pub unsafe extern "C" fn wgpuDeviceCreateTexture(
     }))
 }
 
+/// Wraps a Metal texture made outside wgpu (a CompositorServices drawable on visionOS, an
+/// IOSurface-backed texture) as a WGPUTexture of `descriptor` (its size, format, usage, mip level
+/// count and sample count must describe the Metal texture). The Metal texture is retained.
+#[cfg(target_vendor = "apple")]
+#[no_mangle]
+pub unsafe extern "C" fn wgpuDeviceCreateTextureFromMetal(
+    device: native::WGPUDevice,
+    metal_texture: *mut std::ffi::c_void,
+    descriptor: Option<&native::WGPUTextureDescriptor>,
+) -> native::WGPUTexture {
+    use objc2::rc::Retained;
+    use objc2::runtime::ProtocolObject;
+    use objc2_metal::{MTLTexture, MTLTextureType};
+
+    let (device_id, context, error_sink) = {
+        let device = device.as_ref().expect("invalid device");
+        (device.id, &device.context, &device.error_sink)
+    };
+    let descriptor = descriptor.expect("invalid descriptor");
+    let raw: Retained<ProtocolObject<dyn MTLTexture>> =
+        Retained::retain(metal_texture as *mut ProtocolObject<dyn MTLTexture>).expect("invalid Metal texture");
+    let size = conv::map_extent3d(&descriptor.size);
+    let format = conv::map_texture_format(descriptor.format).expect("invalid texture format for texture descriptor");
+    let raw_type = if size.depth_or_array_layers > 1 { MTLTextureType::Type2DArray } else { MTLTextureType::Type2D };
+    let hal_texture = hal::metal::Device::texture_from_raw(
+        raw,
+        format,
+        raw_type,
+        size.depth_or_array_layers,
+        descriptor.mipLevelCount,
+        hal::CopyExtent { width: size.width, height: size.height, depth: 1 },
+    );
+    let desc = wgt::TextureDescriptor {
+        label: string_view_into_label(descriptor.label),
+        size,
+        mip_level_count: descriptor.mipLevelCount,
+        sample_count: descriptor.sampleCount,
+        dimension: wgt::TextureDimension::D2,
+        format,
+        usage: from_u64_bits(descriptor.usage).expect("invalid texture usage for texture descriptor"),
+        view_formats: vec![],
+    };
+    let (texture_id, error) = context.create_texture_from_hal(Box::new(hal_texture), device_id, &desc, None);
+    if let Some(cause) = error {
+        handle_error(error_sink, cause, desc.label, "wgpuDeviceCreateTextureFromMetal");
+    }
+    Arc::into_raw(Arc::new(WGPUTextureImpl {
+        context: context.clone(),
+        id: texture_id,
+        error_sink: error_sink.clone(),
+        surface_id: None,
+        has_surface_presented: Arc::default(),
+        data: TextureData {
+            usage: descriptor.usage,
+            dimension: descriptor.dimension,
+            size: descriptor.size,
+            format: descriptor.format,
+            mip_level_count: descriptor.mipLevelCount,
+            sample_count: descriptor.sampleCount,
+        },
+    }))
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn wgpuDeviceDestroy(device: native::WGPUDevice) {
     let (device_id, context) = {

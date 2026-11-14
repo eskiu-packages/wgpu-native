@@ -5,4 +5,5 @@
 .vs
 build
 dist
-.idea
+.ideaeskiu/out/
+eskiu/metal_texture_test
