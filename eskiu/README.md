@@ -1,6 +1,6 @@
 # wgpu-native, Eskiu's branch
 
-wgpu-native v29.0.1.1 with three calls more (ffi/wgpu.h), for eskiu-lang/gpu to draw into the textures
+wgpu-native v29.0.1.1 with three calls more (ffi/wgpu.h), for eskiu-packages/gpu to draw into the textures
 a headset's system hands over each frame:
 
 - `wgpuDeviceCreateTextureFromMetal` wraps a Metal texture made outside wgpu as a `WGPUTexture`

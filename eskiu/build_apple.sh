@@ -1,8 +1,8 @@
 #!/bin/sh
-# Builds this fork's static library for the Apple targets eskiu-lang/gpu does not get from
+# Builds this fork's static library for the Apple targets eskiu-packages/gpu does not get from
 # upstream (visionOS device and simulator; iOS and macOS too, with the external texture call),
 # into eskiu/out/<target>/libwgpu_native.a. visionOS is a tier 3 Rust target: nightly with
-# -Zbuild-std (rustup component add rust-src --toolchain nightly). Only what eskiu-lang/gpu uses:
+# -Zbuild-std (rustup component add rust-src --toolchain nightly). Only what eskiu-packages/gpu uses:
 # WGSL shaders and Metal (FEATURES overrides), whole-program optimized, without debug info.
 #
 #     eskiu/build_apple.sh [target ...]

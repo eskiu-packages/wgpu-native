@@ -1,7 +1,7 @@
 #!/bin/sh
 # Builds this fork's static library for Android arm64 (Quest and phones) into
 # eskiu/out/aarch64-linux-android/libwgpu_native.a, with the NDK from ANDROID_NDK_HOME (else
-# the SDK's newest ndk/). Only what eskiu-lang/gpu uses: WGSL shaders (no GLSL or SPIR-V input),
+# the SDK's newest ndk/). Only what eskiu-packages/gpu uses: WGSL shaders (no GLSL or SPIR-V input),
 # Vulkan and GLES (FEATURES overrides), whole-program optimized, without debug info.
 set -eu
 FEATURES=${FEATURES:-wgsl,vulkan,gles}
