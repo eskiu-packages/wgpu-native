@@ -22,8 +22,14 @@ Both wrap through wgpu-core's `create_texture_from_hal`.
   check rejects), `wgpuPipelineCacheGetData` reads its bytes back, `wgpuPipelineCacheRelease`
   frees it, and `wgpuDeviceSetPipelineCache` makes every later render and compute pipeline of the
   device use it. Upstream passes no cache, so the Vulkan driver compiles every pipeline again at
-  each start. The device needs `WGPUNativeFeature_PipelineCache` (Vulkan only). `eskiu/build_android.sh` builds Android arm64 and x86-64, packed as upstream packs its release
-archives (`eskiu/out/wgpu-android-ARCH-release.zip`), with upstream's Android features.
- `eskiu/build_apple.sh` builds the static library for visionOS (device and
+  each start. The device needs `WGPUNativeFeature_PipelineCache` (Vulkan only).
+
+`vendor/wgpu-core` is wgpu-core 29.0.3 from crates.io (`[patch.crates-io]` in `Cargo.toml`) without
+the two fields that kept a pipeline's shader modules alive (`_shader_module` and
+`_shader_modules`). Nothing reads them, and a module holds its whole parsed shader: once the caller
+releases it, a pipeline costs only the driver's objects.
+
+`eskiu/build_android.sh` builds Android arm64 and x86-64, packed as upstream packs its release
+archives (`eskiu/out/wgpu-android-ARCH-release.zip`), with upstream's Android features. `eskiu/build_apple.sh` builds the static library for visionOS (device and
 simulator), iOS and macOS; `eskiu/metal_texture_test.m` checks the call on macOS (a Metal texture
 cleared to red by a wgpu render pass reads back red).
