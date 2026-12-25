@@ -1506,6 +1506,17 @@ void wgpuSetVulkanDeviceExtensions(char const * const *names, size_t count);
 WGPUBool wgpuDeviceGetVulkanHandles(WGPUDevice device, WGPUVulkanHandles *handles);
 // Wraps a VkImage made outside wgpu (an OpenXR swapchain image); the image stays the caller's.
 WGPUTexture wgpuDeviceCreateTextureFromVulkan(WGPUDevice device, uint64_t vkImage, WGPUTextureDescriptor const *descriptor);
+
+typedef struct WGPUPipelineCacheImpl* WGPUPipelineCache;
+// A pipeline cache from the bytes an earlier run saved (null data: empty); data from another
+// adapter or driver gives an empty cache. Null without WGPUNativeFeature_PipelineCache (Vulkan).
+WGPUPipelineCache wgpuDeviceCreatePipelineCache(WGPUDevice device, void const *data, size_t size);
+// The size of the cache's data, copied to out when capacity is enough; 0 when there is none.
+size_t wgpuPipelineCacheGetData(WGPUPipelineCache cache, void *out, size_t capacity);
+void wgpuPipelineCacheRelease(WGPUPipelineCache cache);
+// Every later render and compute pipeline of the device uses cache (null: none); the device
+// keeps a reference.
+void wgpuDeviceSetPipelineCache(WGPUDevice device, WGPUPipelineCache cache);
     WGPUShaderModule wgpuDeviceCreateShaderModuleSpirV(WGPUDevice device, WGPUShaderModuleDescriptorSpirV const *descriptor);
 
     void wgpuSetLogCallback(WGPULogCallback callback, void *userdata);

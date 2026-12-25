@@ -30,6 +30,7 @@ fn main() {
         ("WGPUCommandEncoder", "WGPUCommandEncoderImpl"),
         ("WGPUComputePassEncoder", "WGPUComputePassEncoderImpl"),
         ("WGPUComputePipeline", "WGPUComputePipelineImpl"),
+        ("WGPUPipelineCache", "WGPUPipelineCacheImpl"),
         ("WGPUDevice", "WGPUDeviceImpl"),
         ("WGPUInstance", "WGPUInstanceImpl"),
         ("WGPUPipelineLayout", "WGPUPipelineLayoutImpl"),
